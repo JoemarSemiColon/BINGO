@@ -94,7 +94,16 @@ nav a[aria-current=page]{background:var(--sun);color:#10163a;border-color:var(--
 .msg{font-weight:800;font-size:22px}
 .msg.ok{color:#0a9b4a}.msg.no{color:var(--pink)}
 </style>
+<style>
+#alerts{display:grid;gap:8px;padding-top:16px}
+.al{background:var(--pink);color:#fff;border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-weight:700;font-size:20px;animation:pop .45s ease}
+.al span{font-size:16px;font-weight:500}
+.al button{background:#fff;color:var(--pink)}
+.live{font-size:14px;color:var(--mute)}
+</style>
 <main id="caller" class="wrap hide">
+  <div id="alerts"></div>
+  <div class="live" id="live"></div>
   <div class="bar">
     <label>Game code<input id="cg" maxlength="8" size="9" autocomplete="off"></label>
     <label>Winning pattern<select id="pat"><option value="line">Any line (row, column, diagonal)</option><option value="corners">Four corners</option><option value="x">Letter X</option><option value="full">Blackout (full card)</option></select></label>
@@ -142,7 +151,7 @@ nav a[aria-current=page]{background:var(--sun);color:#10163a;border-color:var(--
   <div class="big" id="pcard"></div>
   <div class="pbtns"><button class="alt" id="clr">Clear marks</button><button id="bingo">BINGO!</button></div>
   <p class="note">Listen to the caller and tap a number to mark it. Tap again to unmark. Your marks stay on this phone.</p>
-  <div id="ov" class="overlay hide"><h2>BINGO!</h2><p id="ovid"></p><p style="font-size:16px">Show this screen to the caller.</p><button id="ovx">Back to my card</button></div>
+  <div id="ov" class="overlay hide"><h2>BINGO!</h2><p id="ovid"></p><p style="font-size:16px" id="ovs">Show this screen to the caller.</p><button id="ovx">Back to my card</button></div>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -194,6 +203,7 @@ function winCells(card, isOn, pat) {
 let host = store.get('bingo-host', { g: newCode(), np: 20, base: BASE_DEFAULT });
 if (!host.base) host.base = BASE_DEFAULT;
 $('g').value = host.g; $('np').value = host.np; $('base').value = host.base;
+const topicUrl = g => 'https://ntfy.sh/bingo-night-' + g.toLowerCase() + '-q7r2';
 const linkFor = (g, n) => (host.base || '').replace(/#.*$/, '') + '#card-' + g + '-' + n;
 
 function renderHost() {
@@ -269,7 +279,30 @@ $('undo').addEventListener('click', () => { caller.called.pop(); saveCaller(); r
 $('reset').addEventListener('click', () => $('confirm').classList.remove('hide'));
 $('no').addEventListener('click', () => $('confirm').classList.add('hide'));
 $('yes').addEventListener('click', () => { caller.called = []; saveCaller(); renderCaller(); $('confirm').classList.add('hide'); $('vres').innerHTML = '' });
-$('cg').addEventListener('change', () => { caller.g = clean($('cg').value) || caller.g; saveCaller(); renderCaller() });
+$('cg').addEventListener('change', () => { caller.g = clean($('cg').value) || caller.g; saveCaller(); renderCaller(); listen() });
+let es = null, esG = '';
+function listen() {
+  if (location.hash !== '#caller') { if (es) { es.close(); es = null; esG = '' } return }
+  if (es && esG === caller.g) return;
+  if (es) es.close();
+  esG = caller.g;
+  try { es = new EventSource(topicUrl(caller.g) + '/sse') } catch (e) { $('live').textContent = 'BINGO alerts unavailable on this page.'; return }
+  $('live').textContent = 'Connecting BINGO alerts…';
+  es.onopen = () => { $('live').textContent = `● Listening for BINGO from players in game ${caller.g}` };
+  es.onerror = () => { $('live').textContent = 'BINGO alerts reconnecting…' };
+  es.onmessage = e => {
+    let d; try { d = JSON.parse(e.data) } catch (x) { return }
+    if (d.event !== 'message') return;
+    const n = parseInt(d.message); if (!n || n < 1) return;
+    const card = makeCard(caller.g, n), on = new Set(caller.called);
+    const ok = winCells(card, v => on.has(v), caller.pat).won;
+    const el = document.createElement('div'); el.className = 'al';
+    el.innerHTML = `<div>BINGO! Card ${n}<br><span>${ok ? '✓ This card wins with the numbers called so far' : '✗ Not a win yet with the numbers called'}</span></div><button>Show card</button>`;
+    el.querySelector('button').onclick = () => { $('vn').value = n; $('vbtn').click(); $('vres').scrollIntoView({ behavior: 'smooth' }) };
+    $('alerts').prepend(el);
+    try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(`Bingo! Card ${n}`)) } catch (x) {}
+  };
+}
 $('pat').addEventListener('change', () => { caller.pat = $('pat').value; saveCaller() });
 
 function cardGrid(card, isOn, win, cls) {
@@ -306,7 +339,13 @@ function renderPlayer() {
   };
 }
 $('clr').addEventListener('click', () => { store.set('bingo-m-' + pl.g + '-' + pl.n, []); renderPlayer() });
-$('bingo').addEventListener('click', () => { $('ovid').textContent = `Card ${pl.n} · ${cardId(pl.g, pl.n)}`; $('ov').classList.remove('hide') });
+$('bingo').addEventListener('click', () => {
+  $('ovid').textContent = `Card ${pl.n} · ${cardId(pl.g, pl.n)}`; $('ov').classList.remove('hide');
+  $('ovs').textContent = 'Telling the caller…';
+  fetch(topicUrl(pl.g), { method: 'POST', body: String(pl.n) })
+    .then(r => { if (!r.ok) throw 0; $('ovs').textContent = 'The caller has been told. Wait for them to check your card.' })
+    .catch(() => { $('ovs').textContent = 'Could not reach the caller. Show this screen to them.' });
+});
 $('ovx').addEventListener('click', () => $('ov').classList.add('hide'));
 
 /* ---------- ROUTING ---------- */
@@ -319,8 +358,8 @@ function route() {
   $('n-caller').toggleAttribute('aria-current', view === 'caller'); if (view === 'caller') $('n-caller').setAttribute('aria-current', 'page');
   if (m) { pl = { g: clean(m[1]), n: +m[2] }; renderPlayer() }
 }
-addEventListener('hashchange', route);
-renderHost(); renderCaller(); route();
+addEventListener('hashchange', () => { route(); listen() });
+renderHost(); renderCaller(); route(); listen();
 }
 </script>
 </body>
