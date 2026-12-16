@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bingo night</title>
+<meta name="claude:search" content="A multiplayer 75-ball bingo game. The host generates unique bingo cards, each with a QR code a player scans to open their own card on a phone and tap to mark numbers. A caller screen draws random numbers, shows the called board, announces calls aloud and verifies a winning card by its number.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6ff,#0c1233);--panel:light-dark(#fff,#151d4a);--ink:light-dark(#10163a,#eef1ff);--mute:light-dark(#5b628a,#a6acd6);--blue:#2340d0;--sun:#ffd23f;--pink:#ff3d7f;--line:light-dark(#dfe3f7,#29326b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+input,select{min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink)}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-block:18px}
+header h1{font-size:clamp(32px,6vw,52px);font-weight:800;display:flex;align-items:center;gap:12px}
+.dot{width:.9em;height:.9em;border-radius:50%;background:var(--sun);box-shadow:inset -6px -6px 0 rgba(0,0,0,.12);flex:none}
+nav{display:flex;gap:8px}
+nav a{color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:999px;border:2px solid rgba(255,255,255,.35);min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--sun);color:#10163a;border-color:var(--sun)}
+</style>
+<header><div class="wrap">
+  <h1><span class="dot"></span>Bingo night</h1>
+  <nav id="nav"><a href="#host" id="n-host">Host: make cards</a><a href="#caller" id="n-caller">Caller</a></nav>
+</div></header>
+
+<style>
+#host .bar,#caller .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:20px 0}
+.status{color:var(--mute);font-size:14px;margin:0 0 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;padding-bottom:40px}
+.pc{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px}
+.pc .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pc .id{font-weight:800;font-size:20px}
+.pc .qr{display:flex;justify-content:center;background:#fff;padding:10px;border-radius:10px}
+.pc .qr img,.pc .qr canvas{width:150px;height:150px}
+.pc button{min-height:44px;padding:0 12px;font-size:14px}
+.mini{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;font-size:13px;text-align:center;font-weight:700}
+.mini span{background:light-dark(#eef1ff,#202a63);border-radius:5px;padding:2px 0}
+.mini .h{background:var(--blue);color:#fff}
+.note{font-size:14px;color:var(--mute)}
+.warn{background:light-dark(#fff4cc,#3b3410);color:var(--ink);padding:12px 14px;border-radius:12px;font-size:14px;margin:0 0 16px}
+</style>
+<main id="host" class="wrap">
+  <div class="bar">
+    <label>Game code<input id="g" maxlength="8" size="9" autocomplete="off"></label>
+    <label>Number of players<input id="np" type="number" min="1" max="300" value="20" style="width:120px"></label>
+    <label style="flex:1 1 280px">Player link (this page's shared URL)<input id="base" placeholder="https://claude.ai/..."></label>
+    <button id="gen">Make cards</button>
+  </div>
+  <p class="warn" id="baseWarn">Put this file on a free website host (for example Netlify Drop or GitHub Pages), open it from there, and paste its web address above. Then the QR codes open each player's card with no sign-in.</p>
+  <p class="status" id="hs"></p>
+  <div class="cards" id="cards"></div>
+</main>
+
+<style>
+#caller{padding-bottom:40px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:20px;align-items:start}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+.ballbox{background:var(--panel);border:2px solid var(--line);border-radius:20px;padding:20px;display:grid;gap:16px;justify-items:center;text-align:center}
+.ball{width:min(240px,60vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 8%,var(--sun) 9% 62%,#e6b400 100%);display:grid;place-content:center;color:#10163a;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ball b{font-size:clamp(28px,6vw,44px);line-height:1}
+.ball strong{font-size:clamp(64px,14vw,110px);line-height:.95;font-weight:800}
+.ball.pop{animation:pop .45s ease}
+@keyframes pop{0%{transform:scale(.6) rotate(-30deg)}70%{transform:scale(1.06)}100%{transform:none}}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#callBtn{background:var(--pink);font-size:20px;min-height:56px;padding:0 32px}
+.count{font-size:14px;color:var(--mute)}
+.recent{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.recent span{background:light-dark(#eef1ff,#202a63);border-radius:999px;padding:4px 10px;font-weight:700;font-size:14px}
+.board{background:var(--panel);border:2px solid var(--line);border-radius:20px;padding:14px;display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}
+.board i{font-style:normal;text-align:center;font-size:13px;font-weight:700;padding:6px 0;border-radius:6px;background:light-dark(#eef1ff,#1c2559);color:var(--mute)}
+.board i.L{background:var(--blue);color:#fff;font-size:16px}
+.board i.on{background:var(--sun);color:#10163a}
+.board i.last{background:var(--pink);color:#fff}
+.verify{margin-top:20px;background:var(--panel);border:2px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px}
+.verify .bar{padding:0!important}
+#vres{display:grid;gap:10px;justify-items:start}
+.msg{font-weight:800;font-size:22px}
+.msg.ok{color:#0a9b4a}.msg.no{color:var(--pink)}
+</style>
+<main id="caller" class="wrap hide">
+  <div class="bar">
+    <label>Game code<input id="cg" maxlength="8" size="9" autocomplete="off"></label>
+    <label>Winning pattern<select id="pat"><option value="line">Any line (row, column, diagonal)</option><option value="corners">Four corners</option><option value="x">Letter X</option><option value="full">Blackout (full card)</option></select></label>
+    <label style="flex-direction:row;display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink)"><input type="checkbox" id="say" style="width:22px;min-height:22px" checked> Read calls aloud</label>
+  </div>
+  <div class="stage">
+    <div class="ballbox">
+      <div class="ball" id="ball"><b id="bl">–</b><strong id="bn">?</strong></div>
+      <div class="btns"><button id="callBtn">Call next</button><button class="alt" id="undo">Undo</button><button class="alt" id="reset">New game</button></div>
+      <div class="count" id="cnt"></div>
+      <div class="recent" id="recent"></div>
+      <div id="confirm" class="hide" style="display:grid;gap:8px;justify-items:center"><span>Clear all called numbers?</span><div class="btns"><button id="yes">Yes, start over</button><button class="alt" id="no">Cancel</button></div></div>
+    </div>
+    <div>
+      <div class="board" id="board"></div>
+      <div class="verify">
+        <h2 style="font-size:24px">Check a winner</h2>
+        <div class="bar"><label>Card number<input id="vn" type="number" min="1" style="width:140px"></label><button id="vbtn">Check card</button></div>
+        <div id="vres"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<style>
+#player{max-width:520px;padding-block:20px 40px}
+.ptop{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.ptop h2{font-size:32px;font-weight:800}
+.big{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--blue);padding:8px;border-radius:18px}
+.big div{aspect-ratio:1;display:grid;place-items:center;border-radius:10px;font-weight:800;font-size:clamp(20px,7vw,32px);background:var(--panel);color:var(--ink);cursor:pointer;user-select:none;position:relative}
+.big .h{background:transparent;color:#fff;cursor:default;aspect-ratio:auto;padding:4px 0;font-size:clamp(24px,8vw,36px)}
+.big .on{background:var(--pink);color:#fff}
+.big .free{background:var(--sun);color:#10163a;font-size:clamp(13px,4vw,18px)}
+.big .win{outline:4px solid #0a9b4a;outline-offset:-4px}
+.pbtns{display:flex;gap:10px;margin-top:16px}
+.pbtns button{flex:1}
+#bingo{background:var(--pink);font-size:22px;min-height:60px}
+.overlay{position:fixed;inset:0;background:var(--pink);color:#fff;display:grid;place-content:center;text-align:center;gap:14px;padding:20px;z-index:9}
+.overlay h2{font-size:clamp(56px,18vw,120px);font-weight:800}
+.overlay p{font-size:22px;margin:0}
+.overlay button{background:#fff;color:var(--pink);justify-self:center}
+</style>
+<main id="player" class="wrap hide">
+  <div class="ptop"><h2 id="pid">Card</h2><span class="note" id="pg"></span></div>
+  <div class="big" id="pcard"></div>
+  <div class="pbtns"><button class="alt" id="clr">Clear marks</button><button id="bingo">BINGO!</button></div>
+  <p class="note">Listen to the caller and tap a number to mark it. Tap again to unmark. Your marks stay on this phone.</p>
+  <div id="ov" class="overlay hide"><h2>BINGO!</h2><p id="ovid"></p><p style="font-size:16px">Show this screen to the caller.</p><button id="ovx">Back to my card</button></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const BASE_DEFAULT = '';
+const $ = id => document.getElementById(id);
+const L = 'BINGO';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch (e) { return d } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} }
+};
+const clean = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = new Uint32Array(5); crypto.getRandomValues(r); return [...r].map(x => a[x % a.length]).join('') };
+const hash = s => { let x = 2166136261; for (const c of s) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619) } return x >>> 0 };
+const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 };
+
+// card[col][row]; 0 = free space
+function makeCard(g, n) {
+  const r = rng(hash(g + '#' + n)), cols = [];
+  for (let c = 0; c < 5; c++) {
+    const p = Array.from({ length: 15 }, (_, i) => c * 15 + i + 1);
+    for (let i = 14; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]] }
+    cols.push(p.slice(0, 5));
+  }
+  cols[2][2] = 0;
+  return cols;
+}
+const sig = c => c.map(x => [...x].sort((a, b) => a - b).join(',')).join('|');
+const lab = n => L[Math.floor((n - 1) / 15)] + ' ' + n;
+const pad = n => String(n).padStart(2, '0');
+const cardId = (g, n) => g + '-' + pad(n);
+
+function winCells(card, isOn, pat) {
+  const m = (c, r) => card[c][r] === 0 || isOn(card[c][r]);
+  const lines = [];
+  if (pat === 'line') {
+    for (let i = 0; i < 5; i++) { lines.push([0,1,2,3,4].map(c => [c, i])); lines.push([0,1,2,3,4].map(r => [i, r])) }
+    lines.push([0,1,2,3,4].map(i => [i, i])); lines.push([0,1,2,3,4].map(i => [i, 4 - i]));
+  } else if (pat === 'corners') lines.push([[0,0],[4,0],[0,4],[4,4]]);
+  else if (pat === 'x') lines.push([0,1,2,3,4].flatMap(i => [[i, i], [i, 4 - i]]));
+  else { const all = []; for (let c = 0; c < 5; c++) for (let r = 0; r < 5; r++) all.push([c, r]); lines.push(all) }
+  const hit = lines.filter(l => l.every(([c, r]) => m(c, r)));
+  const set = new Set(hit.flat().map(([c, r]) => c + ',' + r));
+  return { won: hit.length > 0, set };
+}
+
+/* ---------- HOST ---------- */
+let host = store.get('bingo-host', { g: newCode(), np: 20, base: BASE_DEFAULT });
+if (!host.base) host.base = BASE_DEFAULT;
+$('g').value = host.g; $('np').value = host.np; $('base').value = host.base;
+const linkFor = (g, n) => (host.base || '').replace(/#.*$/, '') + '#card-' + g + '-' + n;
+
+function renderHost() {
+  const g = host.g, np = host.np;
+  $('baseWarn').classList.toggle('hide', !!host.base);
+  const seen = new Map(); let dup = 0;
+  const html = [];
+  for (let n = 1; n <= np; n++) {
+    const c = makeCard(g, n), s = sig(c);
+    if (seen.has(s)) dup++; seen.set(s, n);
+    let mini = L.split('').map(x => `<span class="h">${x}</span>`).join('');
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 5; k++) mini += `<span>${c[k][r] || '★'}</span>`;
+    html.push(`<div class="pc"><div class="top"><span class="id">Card ${n}</span><span class="note">${cardId(g, n)}</span></div><div class="qr" id="qr${n}"></div><div class="mini">${mini}</div><button class="alt" data-copy="${n}">Copy player link</button></div>`);
+  }
+  $('cards').innerHTML = html.join('');
+  $('hs').textContent = `${np} cards for game ${g} — ${dup ? dup + ' duplicate(s) found, change the game code' : 'every card is unique'}. Players scan their QR code to open their card.`;
+  let n = 1;
+  const step = () => {
+    const end = Math.min(np, n + 15);
+    for (; n <= end; n++) {
+      const el = $('qr' + n); if (!el) return;
+      if (!host.base) { el.innerHTML = '<span class="note" style="color:#10163a;padding:40px 0">Add the player link to show QR</span>'; continue }
+      try { new QRCode(el, { text: linkFor(g, n), width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M }) } catch (e) { el.textContent = 'QR unavailable' }
+    }
+    if (n <= np) requestAnimationFrame(step);
+  };
+  step();
+}
+$('gen').addEventListener('click', () => {
+  host.g = clean($('g').value) || newCode();
+  host.np = Math.max(1, Math.min(300, parseInt($('np').value) || 1));
+  host.base = $('base').value.trim();
+  $('g').value = host.g; $('np').value = host.np;
+  store.set('bingo-host', host);
+  if (caller.g !== host.g) { caller = { g: host.g, called: [], pat: caller.pat }; saveCaller(); renderCaller() }
+  renderHost();
+});
+$('cards').addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const t = linkFor(host.g, b.dataset.copy);
+  navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copied' }, () => { b.textContent = t }).finally(() => setTimeout(() => b.textContent = 'Copy player link', 1800));
+});
+
+/* ---------- CALLER ---------- */
+let caller = store.get('bingo-caller', { g: host.g, called: [], pat: 'line' });
+const saveCaller = () => store.set('bingo-caller', caller);
+function renderCaller(pop) {
+  $('cg').value = caller.g; $('pat').value = caller.pat;
+  const on = new Set(caller.called), last = caller.called[caller.called.length - 1];
+  let b = '';
+  for (let c = 0; c < 5; c++) { b += `<i class="L">${L[c]}</i>`; for (let k = 1; k <= 15; k++) { const n = c * 15 + k; b += `<i class="${n === last ? 'last' : on.has(n) ? 'on' : ''}">${n}</i>` } }
+  $('board').innerHTML = b;
+  $('bl').textContent = last ? L[Math.floor((last - 1) / 15)] : '–';
+  $('bn').textContent = last || '?';
+  $('cnt').textContent = `${caller.called.length} of 75 called`;
+  $('recent').innerHTML = caller.called.slice(-8, -1).reverse().map(n => `<span>${lab(n)}</span>`).join('');
+  $('callBtn').disabled = caller.called.length >= 75;
+  if (pop) { const el = $('ball'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
+}
+function speak(n) {
+  if (!$('say').checked) return;
+  try { speechSynthesis.cancel(); const s = String(n); speechSynthesis.speak(new SpeechSynthesisUtterance(`${L[Math.floor((n - 1) / 15)]}, ${n}.${n > 9 ? ' ' + s.split('').join(' ') + '.' : ''}`)) } catch (e) {}
+}
+$('callBtn').addEventListener('click', () => {
+  const on = new Set(caller.called), left = [];
+  for (let n = 1; n <= 75; n++) if (!on.has(n)) left.push(n);
+  if (!left.length) return;
+  const r = new Uint32Array(1); crypto.getRandomValues(r);
+  const n = left[r[0] % left.length];
+  caller.called.push(n); saveCaller(); renderCaller(true); speak(n);
+});
+$('undo').addEventListener('click', () => { caller.called.pop(); saveCaller(); renderCaller() });
+$('reset').addEventListener('click', () => $('confirm').classList.remove('hide'));
+$('no').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('yes').addEventListener('click', () => { caller.called = []; saveCaller(); renderCaller(); $('confirm').classList.add('hide'); $('vres').innerHTML = '' });
+$('cg').addEventListener('change', () => { caller.g = clean($('cg').value) || caller.g; saveCaller(); renderCaller() });
+$('pat').addEventListener('change', () => { caller.pat = $('pat').value; saveCaller() });
+
+function cardGrid(card, isOn, win, cls) {
+  let h = L.split('').map(x => `<div class="h">${x}</div>`).join('');
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    const v = card[c][r], k = c + ',' + r;
+    const st = v === 0 ? 'free' : isOn(v) ? 'on' : '';
+    h += `<div class="${st}${win.has(k) ? ' win' : ''}" data-v="${v}">${v === 0 ? 'FREE' : v}</div>`;
+  }
+  return `<div class="big ${cls || ''}" style="width:min(360px,100%)">${h}</div>`;
+}
+$('vbtn').addEventListener('click', () => {
+  const n = parseInt($('vn').value); if (!n || n < 1) return;
+  const card = makeCard(caller.g, n), on = new Set(caller.called), isOn = v => on.has(v);
+  const w = winCells(card, isOn, caller.pat);
+  const missing = card.flat().filter(v => v && !on.has(v)).length;
+  $('vres').innerHTML = `<div class="msg ${w.won ? 'ok' : 'no'}">${w.won ? `✓ Card ${n} wins!` : `✗ Card ${n} has no bingo yet`}</div><div class="note">Game ${caller.g} · ${25 - 1 - missing} of 24 numbers called on this card</div>` + cardGrid(card, isOn, w.set);
+});
+
+/* ---------- PLAYER ---------- */
+let pl = null;
+function renderPlayer() {
+  const { g, n } = pl, card = makeCard(g, n);
+  const key = 'bingo-m-' + g + '-' + n, marks = new Set(store.get(key, []));
+  const isOn = v => marks.has(v);
+  const w = winCells(card, isOn, 'line');
+  $('pid').textContent = 'Card ' + n; $('pg').textContent = 'Game ' + g;
+  $('pcard').outerHTML = cardGrid(card, isOn, w.set).replace('class="big ', 'id="pcard" class="big ').replace('style="width:min(360px,100%)"', '');
+  $('pcard').onclick = e => {
+    const d = e.target.closest('[data-v]'); if (!d) return;
+    const v = +d.dataset.v; if (!v) return;
+    marks.has(v) ? marks.delete(v) : marks.add(v);
+    store.set(key, [...marks]); renderPlayer();
+  };
+}
+$('clr').addEventListener('click', () => { store.set('bingo-m-' + pl.g + '-' + pl.n, []); renderPlayer() });
+$('bingo').addEventListener('click', () => { $('ovid').textContent = `Card ${pl.n} · ${cardId(pl.g, pl.n)}`; $('ov').classList.remove('hide') });
+$('ovx').addEventListener('click', () => $('ov').classList.add('hide'));
+
+/* ---------- ROUTING ---------- */
+function route() {
+  const h = location.hash, m = h.match(/^#card-([A-Za-z0-9]+)-(\d+)$/);
+  const view = m ? 'player' : h === '#caller' ? 'caller' : 'host';
+  for (const v of ['host', 'caller', 'player']) $(v).classList.toggle('hide', v !== view);
+  $('nav').classList.toggle('hide', view === 'player');
+  $('n-host').toggleAttribute('aria-current', view === 'host'); if (view === 'host') $('n-host').setAttribute('aria-current', 'page');
+  $('n-caller').toggleAttribute('aria-current', view === 'caller'); if (view === 'caller') $('n-caller').setAttribute('aria-current', 'page');
+  if (m) { pl = { g: clean(m[1]), n: +m[2] }; renderPlayer() }
+}
+addEventListener('hashchange', route);
+renderHost(); renderCaller(); route();
+}
+</script>
+</body>
+</html>
