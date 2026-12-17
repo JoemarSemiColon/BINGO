@@ -54,6 +54,20 @@ nav a[aria-current=page]{background:var(--sun);color:#10163a;border-color:var(--
 .mini span{background:light-dark(#eef1ff,#202a63);border-radius:5px;padding:2px 0}
 .mini .h{background:var(--blue);color:#fff}
 .note{font-size:14px;color:var(--mute)}
+@media print{
+  @page{margin:10mm}
+  :root{color-scheme:light}
+  body{background:#fff;color:#000}
+  header,#host .bar,.warn,.status,.pc button,#caller,#player{display:none!important}
+  #host{max-width:none;padding:0}
+  .cards{grid-template-columns:repeat(3,1fr);gap:8mm;padding:0}
+  .pc{break-inside:avoid;border:1.5px dashed #999;background:#fff;color:#000}
+  .pc .id{font-size:22px}
+  .pc .note{color:#000}
+  .mini span{background:#eee;color:#000}
+  .mini .h{background:#000;color:#fff}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 .warn{background:light-dark(#fff4cc,#3b3410);color:var(--ink);padding:12px 14px;border-radius:12px;font-size:14px;margin:0 0 16px}
 </style>
 <main id="host" class="wrap">
@@ -62,6 +76,7 @@ nav a[aria-current=page]{background:var(--sun);color:#10163a;border-color:var(--
     <label>Number of players<input id="np" type="number" min="1" max="300" value="20" style="width:120px"></label>
     <label style="flex:1 1 280px">Player link (this page's shared URL)<input id="base" placeholder="https://claude.ai/..."></label>
     <button id="gen">Make cards</button>
+    <button class="alt" id="prt">Print cards</button>
   </div>
   <p class="warn" id="baseWarn">Put this file on a free website host (for example Netlify Drop or GitHub Pages), open it from there, and paste its web address above. Then the QR codes open each player's card with no sign-in.</p>
   <p class="status" id="hs"></p>
@@ -240,6 +255,10 @@ $('gen').addEventListener('click', () => {
   store.set('bingo-host', host);
   if (caller.g !== host.g) { caller = { g: host.g, called: [], pat: caller.pat }; saveCaller(); renderCaller() }
   renderHost();
+});
+$('prt').addEventListener('click', () => {
+  if (!host.base) { $('hs').textContent = 'Paste the player link and tap Make cards first, so the QR codes appear.'; return }
+  try { window.print() } catch (e) { $('hs').textContent = 'Printing is blocked here. Open the page from your website and try again.' }
 });
 $('cards').addEventListener('click', e => {
   const b = e.target.closest('[data-copy]'); if (!b) return;
